@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/predict",
-      "destination": "/api/index.py"
+      "destination": "/api/index"
     },
     {
       "source": "/api/predict",
-      "destination": "/api/index.py"
+      "destination": "/api/index"
     }
   ]
 }

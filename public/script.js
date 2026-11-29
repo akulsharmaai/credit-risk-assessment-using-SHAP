@@ -259,17 +259,26 @@ form.addEventListener("submit", async e => {
   const limit = setTimeout(() => abort.abort(), 90000);
 
   try {
-    const res = await fetch("/predict", {
+    let res;
+    const fetchOpts = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       signal: abort.signal,
-    });
+    };
+    try {
+      res = await fetch("/api/predict", fetchOpts);
+      if (!res.ok && (res.status === 404 || res.status === 405)) {
+        res = await fetch("/predict", fetchOpts);
+      }
+    } catch {
+      res = await fetch("/predict", fetchOpts);
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => null);
       const detail = Array.isArray(body?.detail)
         ? body.detail.map(d => `${d.loc.at(-1)}: ${d.msg}`).join("; ")
-        : `Server error ${res.status}. Check the Render logs.`;
+        : `Server error ${res.status}. Please try again.`;
       throw new Error(detail);
     }
     const data = await res.json();
