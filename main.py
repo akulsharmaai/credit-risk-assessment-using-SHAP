@@ -227,13 +227,9 @@ def ensure_model_loaded():
 @app.get("/api/health")
 def get_index():
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    for candidate in [
-        os.path.join(base_dir, "public", "index.html"),
-        os.path.join(base_dir, "index.html"),
-        os.path.join(base_dir, "static", "index.html")
-    ]:
-        if os.path.exists(candidate):
-            return FileResponse(candidate)
+    candidate = os.path.join(base_dir, "public", "index.html")
+    if os.path.exists(candidate):
+        return FileResponse(candidate)
     return HTMLResponse("<h1>Credit Risk Assessment API is running</h1>", status_code=200)
 
 @app.post('/')
@@ -265,8 +261,8 @@ def predict(data: LoanApplication):
         "max_recommended_loan": round(data.person_income * 0.30)
     }
 
-# Also mount static files if present
+# Mount public assets for local development
 base_dir = os.path.dirname(os.path.abspath(__file__))
-static_dir = os.path.join(base_dir, "static")
-if os.path.exists(static_dir):
-    app.mount("/static", StaticFiles(directory=static_dir, html=True), name="static")
+public_dir = os.path.join(base_dir, "public")
+if os.path.exists(public_dir):
+    app.mount("/public", StaticFiles(directory=public_dir, html=True), name="public")
