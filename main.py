@@ -13,7 +13,23 @@ ml_bundle = {}
 
 def load_lightweight_model():
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    meta_path = os.path.join(base_dir, 'model_data', 'meta.json')
+    candidates = [
+        os.path.join(base_dir, 'model_data', 'meta.json'),
+        os.path.join(base_dir, '..', 'model_data', 'meta.json'),
+        os.path.join(base_dir, 'api', 'model_data', 'meta.json'),
+        os.path.join(os.getcwd(), 'model_data', 'meta.json'),
+        os.path.join(os.getcwd(), 'api', 'model_data', 'meta.json'),
+    ]
+    meta_path = None
+    for c in candidates:
+        if os.path.exists(c):
+            meta_path = c
+            break
+
+    if not meta_path:
+        raise FileNotFoundError(f"meta.json not found in candidates: {candidates}")
+
+    model_dir = os.path.dirname(meta_path)
     with open(meta_path, 'r', encoding='utf-8') as f:
         meta = json.load(f)
 
@@ -21,7 +37,7 @@ def load_lightweight_model():
     calibrators = []
     for f_info in meta['folds']:
         booster = xgb.Booster()
-        booster_file = os.path.join(base_dir, f_info['booster'])
+        booster_file = os.path.join(model_dir, os.path.basename(f_info['booster']))
         booster.load_model(booster_file)
         boosters.append(booster)
         calibrators.append({
@@ -204,7 +220,11 @@ def ensure_model_loaded():
 
 @app.get("/")
 @app.get("/api")
+@app.get("/api/")
+@app.get("/api/index")
 @app.get("/api/index.py")
+@app.get("/health")
+@app.get("/api/health")
 def get_index():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     for candidate in [
@@ -216,8 +236,16 @@ def get_index():
             return FileResponse(candidate)
     return HTMLResponse("<h1>Credit Risk Assessment API is running</h1>", status_code=200)
 
+@app.post('/')
 @app.post('/predict')
+@app.post('/predict/')
+@app.post('/api')
+@app.post('/api/')
 @app.post('/api/predict')
+@app.post('/api/predict/')
+@app.post('/api/index')
+@app.post('/api/index.py')
+@app.post('/{full_path:path}')
 def predict(data: LoanApplication):
     ensure_model_loaded()
     payload = data.model_dump() if hasattr(data, 'model_dump') else data.dict()
