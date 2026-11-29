@@ -208,6 +208,7 @@ def ensure_model_loaded():
 def get_index():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     for candidate in [
+        os.path.join(base_dir, "public", "index.html"),
         os.path.join(base_dir, "index.html"),
         os.path.join(base_dir, "static", "index.html")
     ]:
