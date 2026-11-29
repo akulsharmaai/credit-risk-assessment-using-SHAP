@@ -1,20 +1,71 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-import pandas as pd
-import joblib
+import json
+import os
 from contextlib import asynccontextmanager
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+import numpy as np
+from pydantic import BaseModel
+import xgboost as xgb
 
-ml_model = {}
+ml_bundle = {}
+
+def load_lightweight_model():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    meta_path = os.path.join(base_dir, 'model_data', 'meta.json')
+    with open(meta_path, 'r', encoding='utf-8') as f:
+        meta = json.load(f)
+
+    boosters = []
+    calibrators = []
+    for f_info in meta['folds']:
+        booster = xgb.Booster()
+        booster_file = os.path.join(base_dir, f_info['booster'])
+        booster.load_model(booster_file)
+        boosters.append(booster)
+        calibrators.append({
+            'x': np.array(f_info['x_thresh']),
+            'y': np.array(f_info['y_thresh'])
+        })
+
+    return {
+        'boosters': boosters,
+        'calibrators': calibrators,
+        'threshold': float(meta.get('threshold', 0.3978))
+    }
+
+def predict_prob(model_bundle, d):
+    row = [
+        float(d['person_age']), float(d['person_income']), float(d['person_emp_length']),
+        float(d['loan_amnt']), float(d['loan_int_rate']), float(d['loan_percent_income']),
+        float(d['cb_person_cred_hist_length'])
+    ]
+    ho = str(d['person_home_ownership']).upper()
+    for opt in ['MORTGAGE', 'OTHER', 'OWN', 'RENT']:
+        row.append(1.0 if ho == opt else 0.0)
+    li = str(d['loan_intent']).upper()
+    for opt in ['DEBTCONSOLIDATION', 'EDUCATION', 'HOMEIMPROVEMENT', 'MEDICAL', 'PERSONAL', 'VENTURE']:
+        row.append(1.0 if li == opt else 0.0)
+    lg = str(d['loan_grade']).upper()
+    for opt in ['A', 'B', 'C', 'D', 'E', 'F', 'G']:
+        row.append(1.0 if lg == opt else 0.0)
+    df_flag = str(d['cb_person_default_on_file']).upper()
+    for opt in ['N', 'Y']:
+        row.append(1.0 if df_flag == opt else 0.0)
+
+    x_mat = xgb.DMatrix(np.array([row], dtype=np.float32))
+    preds = [
+        np.interp(b.predict(x_mat)[0], c['x'], c['y'])
+        for b, c in zip(model_bundle['boosters'], model_bundle['calibrators'])
+    ]
+    return float(np.mean(preds))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    ml_model['model'] = joblib.load('credit_risk_model.pkl')
-    ml_model['threshold'] = float(joblib.load('best_threshold.pkl'))
-    print(f"Loaded model: {type(ml_model['model']).__name__}, threshold: {ml_model['threshold']:.4f}")
+    ml_bundle.update(load_lightweight_model())
+    print(f"Loaded {len(ml_bundle['boosters'])} XGBoost boosters, threshold: {ml_bundle['threshold']:.4f}")
     yield
-    ml_model.clear()
+    ml_bundle.clear()
 
 app = FastAPI(title="Credit Risk Assessment API", lifespan=lifespan)
 
@@ -149,10 +200,8 @@ def generate_risk_reasons(data: LoanApplication, probability: float, threshold: 
 @app.post('/predict')
 def predict(data: LoanApplication):
     payload = data.model_dump() if hasattr(data, 'model_dump') else data.dict()
-    input_df = pd.DataFrame([payload])
-
-    probability = float(ml_model['model'].predict_proba(input_df)[:, 1][0])
-    threshold = float(ml_model.get('threshold', 0.3978))
+    probability = predict_prob(ml_bundle, payload)
+    threshold = float(ml_bundle.get('threshold', 0.3978))
     prediction = int(probability >= threshold)
 
     reasons, recommendation = generate_risk_reasons(data, probability, threshold)
@@ -167,4 +216,5 @@ def predict(data: LoanApplication):
         "max_recommended_loan": round(data.person_income * 0.30)
     }
 
-app.mount("/", StaticFiles(directory="static", html=True), name="static")
+static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")

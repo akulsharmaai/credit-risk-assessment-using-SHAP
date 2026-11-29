@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/*.py": {
+      "excludeFiles": "{*.csv,*.ipynb,credit_risk_model.pkl}"
+    }
+  },
   "rewrites": [
     {
       "source": "/(.*)",
