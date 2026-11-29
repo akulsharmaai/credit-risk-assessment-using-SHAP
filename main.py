@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, HTMLResponse
 import numpy as np
 from pydantic import BaseModel
 import xgboost as xgb
@@ -62,8 +63,8 @@ def predict_prob(model_bundle, d):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    ml_bundle.update(load_lightweight_model())
-    print(f"Loaded {len(ml_bundle['boosters'])} XGBoost boosters, threshold: {ml_bundle['threshold']:.4f}")
+    if not ml_bundle:
+        ml_bundle.update(load_lightweight_model())
     yield
     ml_bundle.clear()
 
@@ -197,8 +198,27 @@ def generate_risk_reasons(data: LoanApplication, probability: float, threshold: 
 
     return reasons, recommendation
 
+def ensure_model_loaded():
+    if not ml_bundle:
+        ml_bundle.update(load_lightweight_model())
+
+@app.get("/")
+@app.get("/api")
+@app.get("/api/index.py")
+def get_index():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    for candidate in [
+        os.path.join(base_dir, "index.html"),
+        os.path.join(base_dir, "static", "index.html")
+    ]:
+        if os.path.exists(candidate):
+            return FileResponse(candidate)
+    return HTMLResponse("<h1>Credit Risk Assessment API is running</h1>", status_code=200)
+
 @app.post('/predict')
+@app.post('/api/predict')
 def predict(data: LoanApplication):
+    ensure_model_loaded()
     payload = data.model_dump() if hasattr(data, 'model_dump') else data.dict()
     probability = predict_prob(ml_bundle, payload)
     threshold = float(ml_bundle.get('threshold', 0.3978))
@@ -216,5 +236,8 @@ def predict(data: LoanApplication):
         "max_recommended_loan": round(data.person_income * 0.30)
     }
 
-static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
+# Also mount static files if present
+base_dir = os.path.dirname(os.path.abspath(__file__))
+static_dir = os.path.join(base_dir, "static")
+if os.path.exists(static_dir):
+    app.mount("/static", StaticFiles(directory=static_dir, html=True), name="static")

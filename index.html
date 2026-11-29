@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Credit Risk Lens</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header>
+    <div class="brand"><img src="favicon.svg" alt="" width="36" height="36"> Credit Risk Lens</div>
+    <h1>See the risk <span>before you lend.</span></h1>
+    <p>Fill in three short steps and the model estimates the chance of loan default.</p>
+    <div class="samples">
+      Try a sample:
+      <button type="button" data-sample="steady">Steady borrower</button>
+      <button type="button" data-sample="stretched">Stretched borrower</button>
+    </div>
+  </header>
+
+  <main>
+    <form id="form" class="card" novalidate>
+      <ol class="steps">
+        <li><button type="button" data-go="0">Applicant</button></li>
+        <li><button type="button" data-go="1">Loan</button></li>
+        <li><button type="button" data-go="2">Credit</button></li>
+      </ol>
+      <div class="progress"><span id="progress"></span></div>
+
+      <fieldset class="step active">
+        <legend>About the applicant</legend>
+        <div class="grid">
+          <label>Age (years)
+            <input type="number" name="person_age" min="18" max="100" step="1" value="28" required>
+            <input type="range" data-for="person_age" min="18" max="80" aria-label="Age slider">
+          </label>
+          <label>Employment length (years)
+            <input type="number" name="person_emp_length" min="0" max="60" step="0.5" value="4" required>
+            <input type="range" data-for="person_emp_length" min="0" max="40" step="0.5" aria-label="Employment length slider">
+          </label>
+          <label class="wide">Annual income ($ USD)
+            <input type="number" name="person_income" min="1" step="any" value="60000" placeholder="e.g. 60000" required>
+          </label>
+        </div>
+        <div class="group">Home ownership
+          <div class="chips" data-name="person_home_ownership" data-options="RENT:Rent,MORTGAGE:Mortgage,OWN:Own,OTHER:Other"></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend>About the loan</legend>
+        <div class="grid">
+          <label>Loan amount ($ USD)
+            <input type="number" name="loan_amnt" min="1" step="any" value="10000" placeholder="e.g. 10000" required>
+            <input type="range" data-for="loan_amnt" min="500" max="100000" step="500" aria-label="Loan amount slider">
+          </label>
+          <label>Interest rate (%)
+            <input type="number" name="loan_int_rate" min="0" max="40" step="0.01" value="11" required>
+            <input type="range" data-for="loan_int_rate" min="5" max="25" step="0.25" aria-label="Interest rate slider">
+          </label>
+        </div>
+        <div class="meter">
+          <div><span>Loan as share of income <small>(calculated for you)</small></span><b id="ratioText">17%</b></div>
+          <div class="bar"><span id="ratioBar"></span></div>
+          <div id="ratioAlert" class="ratio-alert" style="display: none;"></div>
+        </div>
+        <div class="group">Purpose
+          <div class="chips" data-name="loan_intent" data-options="PERSONAL:Personal,EDUCATION:Education,MEDICAL:Medical,VENTURE:Venture,HOMEIMPROVEMENT:Home improvement,DEBTCONSOLIDATION:Debt consolidation"></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend>Credit profile</legend>
+        <div class="group">Loan grade <small>A is strongest, G is weakest</small>
+          <div class="chips grades" data-name="loan_grade" data-options="A:A,B:B,C:C,D:D,E:E,F:F,G:G"></div>
+        </div>
+        <div class="group">Previous default on file?
+          <div class="chips" data-name="cb_person_default_on_file" data-options="N:No,Y:Yes"></div>
+        </div>
+        <div class="grid">
+          <label class="wide">Credit history length (years)
+            <input type="number" name="cb_person_cred_hist_length" min="0" max="60" step="1" value="5" required>
+            <input type="range" data-for="cb_person_cred_hist_length" min="0" max="30" aria-label="Credit history slider">
+          </label>
+        </div>
+      </fieldset>
+
+      <p id="error" class="error" role="alert"></p>
+      <div class="nav">
+        <button type="button" id="back" class="ghost">Back</button>
+        <button type="button" id="next" class="primary">Continue</button>
+        <button type="submit" id="submit" class="primary">Analyse risk</button>
+      </div>
+    </form>
+
+    <aside id="result" class="card result" data-state="idle" aria-live="polite">
+      <h2>Risk reading</h2>
+      <div class="gauge">
+        <svg viewBox="0 0 240 150" role="img" aria-label="Default probability gauge">
+          <defs>
+            <linearGradient id="grad" x1="0" x2="1">
+              <stop offset="0" stop-color="#FBE4D8"/><stop offset=".5" stop-color="#DFB6B2"/><stop offset="1" stop-color="#854F6C"/>
+            </linearGradient>
+          </defs>
+          <path class="track" d="M20 125 A100 100 0 0 1 220 125"/>
+          <path id="arc" class="arc" pathLength="100" d="M20 125 A100 100 0 0 1 220 125"/>
+          <g id="marker" class="marker"><line x1="120" y1="11" x2="120" y2="41"/></g>
+          <g id="needle" class="needle"><path d="M117 125 L120 48 L123 125 Z"/></g>
+          <circle cx="120" cy="125" r="9" class="hub"/>
+        </svg>
+        <div class="score"><b id="percent">--</b><span>chance of default</span></div>
+      </div>
+      <div id="verdict" class="verdict">Waiting for details</div>
+      <p id="explain">Complete the form and select <em>Analyse risk</em>.</p>
+      <dl>
+        <div><dt>Decision threshold</dt><dd id="threshold">--</dd></div>
+        <div><dt>Distance from threshold</dt><dd id="gap">--</dd></div>
+      </dl>
+      <div id="reasonsSection" class="reasons-section" hidden>
+        <h3>Key Decision Drivers</h3>
+        <ul id="reasonsList" class="reasons-list"></ul>
+        <div id="recommendationCard" class="recommendation-card"></div>
+      </div>
+      <div id="historyBox" hidden>
+        <h3>Recent checks</h3>
+        <ul id="history"></ul>
+      </div>
+    </aside>
+  </main>
+
+  <footer>A model estimate for learning and screening, not a lending decision.</footer>
+  <script src="script.js"></script>
+</body>
+</html>
